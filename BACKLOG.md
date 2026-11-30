@@ -78,6 +78,8 @@ Para quien no usa Telegram. Tiene tope de 100 por día en el plan gratis, así q
 
 El 20 de noviembre de 2026 había 15 páginas de ciudad "rastreadas, sin indexar". Mirar de nuevo a mediados de diciembre. Si siguen afuera, bajar el tope de ciudades sin fecha.
 
+El 30 de noviembre eran 24 en todo el dominio y las ciudades sin fecha se parecían entre sí en un 95%. Desde ese día llevan `noindex` y no van al sitemap (quedan 12 direcciones). A fin de diciembre mirar si bajó el número en el resto del dominio.
+
 ### 9. Probar con un lector de pantalla de verdad
 
 La estructura está revisada, pero nadie lo escuchó con TalkBack ni con NVDA. Anotar lo que suene mal y corregirlo.
