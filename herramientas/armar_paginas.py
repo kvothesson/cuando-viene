@@ -9,6 +9,8 @@ más index.html (portada) y sitemap.xml.
 
 Las páginas sin fecha tienen tope (las ciudades más grandes de cada país que importa): cada una
 responde algo propio, la fecha más cercana y a cuántos km. Las que dejan de corresponder se borran solas.
+Sirven al visitante pero no a Google: son casi iguales entre sí, así que llevan noindex y no van al
+sitemap. Cuando la ciudad tiene fecha, su página pasa a ser de las que sí se indexan.
 
 Uso: python herramientas/armar_paginas.py
 """
@@ -252,7 +254,7 @@ def paginas(a, plantilla, version):
     chips_ciudades = [(v["slug"], k) for k, v in con.items()] + [(p["slug"], p["nombre"]) for p in sin]
     og = f'<meta property="og:image" content="{raiz_a}tarjeta.png">\n<meta name="twitter:card" content="summary_large_image">' if tarjeta(a, fechas, RAIZ / a["slug"] / "tarjeta.png") else ""
     comunes = {
-        "NOMBRE": e(n), "SLUG": a["slug"], "ACENTO": a.get("acento", "#ffcc33"), "UNA_FECHA": t["una_fecha"], "API": API, "V": version, "OG": og,
+        "NOMBRE": e(n), "SLUG": a["slug"], "ACENTO": a.get("acento", "#ffcc33"), "UNA_FECHA": t["una_fecha"], "API": API, "V": version, "OG": og, "ROBOTS": "",
         "FUENTES": " y ".join(x for x in ["su agenda oficial" if fu.get("oficial") else "", "páginas públicas de entradas" if fu.get("pogo") else ""] if x) or "páginas públicas",
         "FECHAS_HTML": fechas_html(fechas),
         "FECHAS_JSON": json.dumps(fechas, ensure_ascii=False).replace("</", "<\\/"),
@@ -348,7 +350,7 @@ def paginas(a, plantilla, version):
         ciudad, cc, cs = p["nombre"], p["cc"], p["slug"]
         pais = PAISES[cc]
         url = f"{raiz_a}{cs}/"
-        urls.append(url); vigentes.add(cs)
+        vigentes.add(cs)  # no va al sitemap: se parece demasiado a las otras ciudades sin fecha
         cerca = mas_cerca(p)
         enl = lambda f: "../" + con[f["ciudad"]]["slug"] + "/"
         if cerca:
@@ -363,7 +365,7 @@ def paginas(a, plantilla, version):
             res = f"<p>{e(n)} todavía no anunció {t['una_fecha']} en {e(ciudad)}, {e(pais)}, y por ahora no tiene fechas en ningún lado.</p><p>{aviso}</p>"
         migas = [miga0, miga1, (pais, f"{raiz_a}{slug_pais[cc]}/"), (ciudad, url)]
         escribir(RAIZ / a["slug"] / cs, plantilla, {
-            **comunes, "BASE": "../../", "URL": url,
+            **comunes, "BASE": "../../", "URL": url, "ROBOTS": '\n<meta name="robots" content="noindex, follow">',
             "FOCO": json.dumps({"lat": p["lat"], "lon": p["lon"], "cc": cc, "nombre": ciudad}, ensure_ascii=False),
             "TITULO": e(f"¿Cuándo viene {n} a {ciudad}?"),
             "H1": f"¿Cuándo viene <span>{e(n)}</span> a {e(ciudad)}?", "H2": f"{e(n)} en {e(ciudad)}",
