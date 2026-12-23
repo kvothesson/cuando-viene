@@ -37,9 +37,49 @@ export function leerPogo(html) {
   return out;
 }
 
+// Año escrito en la dirección de las entradas (".../lucho-mellera-en-madrid-2027"). Solo si va suelto en la ruta,
+// es uno solo y no es la fecha de publicación (/2026/12/): un "?id=2027" no dice nada.
+function anioDelLink(link, anioHoy) {
+  let ruta;
+  try { ruta = new URL(link).pathname; } catch { return 0; }
+  const anios = new Set([...ruta.matchAll(/(?<=[/_-])20\d\d(?=$|[/_.-])(?!\/\d{1,2}(?:\/|$))/g)].map((m) => +m[0]));
+  const [a] = anios;
+  return anios.size === 1 && Math.abs(a - anioHoy) <= 1 ? a : 0;
+}
+
+// Pone el año a las fechas que no lo traen. Cada una tiene _vuelta: cuántas veces la lista pasó de diciembre a enero
+// hasta llegar ahí, así que alcanza con saber en qué año arranca la lista:
+//   1. lo dicen los links de entradas (si no coinciden, el más votado; si empatan, el más viejo);
+//   2. si no hay, es este año, o el pasado si la primera fecha recién pasó (el 28 de diciembre visto en enero).
+// Ante la duda se descarta: una fecha de menos la marca /salud, una de más le manda un aviso falso a la gente.
+const RECIEN = 60; // días que un show ya hecho puede seguir en la página
+function ponerAnios(evs, hoy) {
+  if (!evs.length) return;
+  const anioHoy = +hoy.slice(0, 4);
+  const en = (ev, anio) => `${anio}-${ev._mesDia}`;
+  const recienPaso = (f) => f < hoy && Date.parse(hoy) - Date.parse(f) <= RECIEN * 86400e3;
+  const votos = new Map();
+  for (const ev of evs) {
+    const a = anioDelLink(ev.link, anioHoy);
+    if (a) votos.set(a - ev._vuelta, (votos.get(a - ev._vuelta) || 0) + 1);
+  }
+  const [ganador] = [...votos].sort((x, y) => y[1] - x[1] || x[0] - y[0]);
+  const arranque = ganador ? ganador[0] : recienPaso(en(evs[0], anioHoy - 1)) ? anioHoy - 1 : anioHoy;
+  let huboFutura = false;
+  for (const ev of evs) {
+    const anio = arranque + ev._vuelta;
+    ev.fecha = en(ev, anio);
+    if (ev.fecha < hoy) continue;
+    // Las primeras de la lista pueden ser shows recién hechos que nadie borró. Después de una futura ya no: van en orden.
+    if (!huboFutura && !anioDelLink(ev.link, anioHoy) && recienPaso(en(ev, anio - 1))) ev.fecha = en(ev, anio - 1);
+    else huboFutura = true;
+  }
+}
+
 // Agenda escrita a mano en una página (la oficial de Lucho Mellera):
-//   "21 Nov." | "Neuquén - **Agotado**" | "21:00hs - Estadio Ruca Che" | Tickets | Mapa, con el año como título suelto
-export function leerAgenda(html, hoy) {
+//   "21 Nov." | "Neuquén - **Agotado**" | "21:00hs - Estadio Ruca Che" | Tickets | Mapa, con el año como título suelto o sin año
+// Devuelve todas las fechas de la página, también las pasadas: así se nota cuando se descartan todas.
+export function leerAgendaEntera(html, hoy) {
   const texto = html
     .replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, " ")
     .replace(/<a\b[^>]*?href="([^"]*)"[^>]*>/g, "|@$1|")
@@ -48,16 +88,14 @@ export function leerAgenda(html, hoy) {
   const t = texto.split("|").map((s) => s.replace(/\s+/g, " ").trim()).filter(Boolean);
   const esFecha = (s) => { const m = s.match(/^(\d{1,2})\s+([A-Za-z]{3})[a-z]*\.?$/); return m && MES[m[2].toLowerCase()] ? [+m[1], MES[m[2].toLowerCase()]] : null; };
   const esAnio = (s) => /^20\d\d$/.test(s);
-  let anio = +hoy.slice(0, 4), mesAnt = 0, conTitulo = false;
-  const out = [];
+  let anio = 0, mesAnt = 0, vuelta = 0; // anio: el del último título; 0 si todavía no hubo
+  const out = [], sinAnio = [];
   for (let i = 0; i < t.length; i++) {
-    if (esAnio(t[i])) { anio = +t[i]; conTitulo = true; mesAnt = 0; continue; }
+    if (esAnio(t[i])) { anio = +t[i]; continue; }
     const f = esFecha(t[i]);
     if (!f) continue;
     const [dia, mes] = f;
-    if (!conTitulo && mesAnt && mes < mesAnt) anio++; // pasó de diciembre a enero sin título
-    mesAnt = mes;
-    const ev = { fecha: `${anio}-${dos(mes)}-${dos(dia)}`, hora: "", lugar: "", ciudad: "", pais: "", lat: null, lon: null, link: "", agotado: 0, fuentes: ["oficial"] };
+    const ev = { fecha: anio ? `${anio}-${dos(mes)}-${dos(dia)}` : "", hora: "", lugar: "", ciudad: "", pais: "", lat: null, lon: null, link: "", agotado: 0, fuentes: ["oficial"] };
     let ultimoLink = "";
     for (let j = i + 1; j < Math.min(t.length, i + 9); j++) {
       const s = t[j];
@@ -69,9 +107,23 @@ export function leerAgenda(html, hoy) {
       if (/^tickets?$|^entradas$/i.test(s)) { if (!ev.link) ev.link = ultimoLink; continue; }
       if (!ev.ciudad) ev.ciudad = s.split(/\s+-\s+/)[0].replace(/\*/g, "").trim();
     }
-    if (ev.ciudad && ev.fecha >= hoy) out.push(ev);
+    if (!anio && mes < mesAnt) vuelta++; // pasó de diciembre a enero sin título
+    mesAnt = mes;
+    if (!ev.ciudad) continue;
+    if (!anio) { ev._mesDia = `${dos(mes)}-${dos(dia)}`; ev._vuelta = vuelta; sinAnio.push(ev); }
+    out.push(ev);
   }
+  ponerAnios(sinAnio, hoy);
+  for (const ev of sinAnio) { delete ev._mesDia; delete ev._vuelta; }
   return out;
+}
+export const leerAgenda = (html, hoy) => leerAgendaEntera(html, hoy).filter((e) => e.fecha >= hoy);
+
+// Qué anda mal en lo que se leyó de una página oficial ("" si nada). Es lo que muestra /salud.
+export function problemaAgenda(todas, hoy) {
+  if (!todas.length) return "no encontré fechas: ¿cambió la página?";
+  if (todas.every((e) => e.fecha < hoy)) return `la página tiene ${todas.length} fechas pero las descarté todas por pasadas: ¿está bien el año?`;
+  return "";
 }
 
 // Formas de decirle a una ciudad que no figuran en ninguna base

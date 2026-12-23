@@ -18,8 +18,8 @@ Páginas de fans, no oficiales. Sin cuenta, sin mail y sin guardar direcciones: 
 ## Sumar un artista
 
 1. Agregar su entrada en `artistas.json`.
-2. Si su página oficial tiene un formato nuevo, escribirle un lector en `nube/fuentes.js`.
-3. `cd nube && npx cf deploy --secrets-file .secretos.json`
+2. Si su página oficial tiene un formato nuevo, escribirle un lector en `nube/fuentes.js`. Tiene que devolver todas las fechas de la página, también las pasadas: si se descartan todas, `/salud` lo marca.
+3. `cd nube && npm test && npx cf deploy --secrets-file .secretos.json`
 4. `python herramientas/armar_paginas.py`
 
 ## Datos

@@ -3,10 +3,11 @@
 import LOC from "../datos/localidades.json";
 import MUNDO from "./ciudades.json"; // ciudades del mundo, para ubicar las fechas de afuera
 import ARTISTAS from "../artistas.json"; // sumar un artista = sumar una entrada ahí
-import { leerPogo, leerAgenda, unir, mismo, km } from "./fuentes.js";
+import { leerPogo, leerAgendaEntera, problemaAgenda, unir, mismo, km } from "./fuentes.js";
 
-// Lectores de páginas oficiales: cada formato nuevo suma el suyo en fuentes.js
-const LECTORES = { agenda: leerAgenda };
+// Lectores de páginas oficiales: cada formato nuevo suma el suyo en fuentes.js.
+// Devuelven todas las fechas de la página, también las pasadas.
+const LECTORES = { agenda: leerAgendaEntera };
 const EVENTOS = ["visita", "localidad", "radio", "aviso", "calendario", "entradas", "telegram"];
 const AGENTE = "cuando-viene/1.0 (+https://kvothesson.com/cuando-viene/)";
 const SITIO = "https://kvothesson.com/cuando-viene/";
@@ -51,10 +52,10 @@ async function revisar(env) {
     } catch (e) { await anotar(env, `fuente:${a.slug}:pogo`, false, e.message); }
     if (fu.oficial) try {
       const leerOf = LECTORES[fu.oficial.lector];
-      const html = await bajar(fu.oficial.url);
-      oficial = leerOf(html, hoy);
-      // si la página cambió de forma no hay ninguna fecha legible, ni pasada ni futura
-      if (!oficial.length && !leerOf(html, "2000-01-01").length) throw new Error("no encontré fechas: ¿cambió la página?");
+      const todas = leerOf(await bajar(fu.oficial.url), hoy);
+      const problema = problemaAgenda(todas, hoy);
+      if (problema) throw new Error(problema);
+      oficial = todas.filter((e) => e.fecha >= hoy);
       alguna = true;
       await anotar(env, `fuente:${a.slug}:oficial`, true, oficial.length + " fechas");
     } catch (e) { await anotar(env, `fuente:${a.slug}:oficial`, false, e.message); }
